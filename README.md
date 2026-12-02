@@ -36,3 +36,17 @@ with closing(connect("data/nextmove.db")) as db:
 | `return_and_rto_rates` | One row per observed channel and payment mode across the database. Returned and RTO orders are counted separately, each divided by all placed orders in the group, including cancellations. |
 | `sku_contribution_margin` | One row per SKU appearing in an order, across dates and channels. Delivered revenue less delivered COGS and allocated fees from all order statuses. Fees are allocated by each line's share of the discounted basket value, or by its share of units when the basket value is zero. Fees are allocated at full precision. Ad spend is tracked at channel level and is excluded from the SKU metric. |
 | `inventory_days_of_cover` | One row per SKU snapshot. On-hand units are divided by the average daily delivered units across all channels over 28 calendar days ending on the snapshot date. The denominator uses all 28 days, so days with no recorded deliveries, including days before the first observed order, contribute zero. Days of cover is missing when no units were delivered in the window. |
+
+## Backtest daily net revenue forecasts
+
+Install the dependencies, rebuild the synthetic database for the daily revenue view, and
+run the rolling backtest from the repository root.
+
+```powershell
+python -m data.generate --seed 42
+python -m nextmove.forecast.backtest
+```
+
+The backtest evaluates both weekday baselines, Prophet and XGBoost across the last eight
+weekly origins. See [the backtest report](docs/results.md) for the methodology and error
+tables. The same metrics are available in [CSV format](data/backtest_results.csv).

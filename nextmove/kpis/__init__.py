@@ -5,6 +5,15 @@ from sqlite3 import Connection
 import pandas as pd
 
 
+def daily_net_revenue(db: Connection) -> pd.DataFrame:
+    """Return daily delivered-order revenue by sales channel."""
+    return pd.read_sql_query(
+        "SELECT * FROM v_daily_net_revenue ORDER BY date, channel",
+        db,
+        parse_dates=["date"],
+    )
+
+
 def weekly_channel_kpis(db: Connection) -> pd.DataFrame:
     """Return weekly orders, delivered revenue, costs and rates by sales channel."""
     return pd.read_sql_query("SELECT * FROM v_weekly_channel_kpis ORDER BY week, channel", db)

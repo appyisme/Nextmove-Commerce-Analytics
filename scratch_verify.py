@@ -1,4 +1,5 @@
 import sqlite3
+
 import pandas as pd
 
 c = sqlite3.connect("data/nextmove.db")

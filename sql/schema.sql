@@ -84,6 +84,16 @@ FROM orders o
 JOIN v_order_item_financials oi ON oi.order_id = o.order_id
 GROUP BY o.order_id;
 
+CREATE VIEW v_order_net_revenue AS
+SELECT *,
+    CASE WHEN status = 'DELIVERED' THEN gross_revenue ELSE 0 END AS net_revenue
+FROM v_order_revenue;
+
+CREATE VIEW v_daily_net_revenue AS
+SELECT order_date AS date, channel, SUM(net_revenue) AS net_revenue
+FROM v_order_net_revenue
+GROUP BY order_date, channel;
+
 CREATE VIEW v_order_fee_totals AS
 SELECT order_id, commission + shipping_fee + other_fee AS fees
 FROM fees;
@@ -96,12 +106,12 @@ SELECT
     strftime('%Y-%W', r.order_date) AS week,
     COUNT(*) AS orders,
     SUM(CASE WHEN r.status = 'DELIVERED' THEN 1 ELSE 0 END) AS delivered_orders,
-    SUM(CASE WHEN r.status = 'DELIVERED' THEN r.gross_revenue ELSE 0 END) AS net_revenue,
+    SUM(r.net_revenue) AS net_revenue,
     SUM(CASE WHEN r.status = 'DELIVERED' THEN r.cogs ELSE 0 END) AS cogs,
     SUM(COALESCE(f.fees, 0)) AS fees,
     ROUND(1.0 * SUM(CASE WHEN r.status IN ('RTO', 'RETURNED') THEN 1 ELSE 0 END) / COUNT(*), 4) AS return_rate,
     ROUND(1.0 * SUM(CASE WHEN r.payment_mode = 'COD' THEN 1 ELSE 0 END) / COUNT(*), 4) AS cod_share
-FROM v_order_revenue r
+FROM v_order_net_revenue r
 LEFT JOIN v_order_fee_totals f ON f.order_id = r.order_id
 GROUP BY r.channel, week;
 
