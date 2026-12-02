@@ -10,6 +10,8 @@ from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
 
+from nextmove.commerce_calendar import is_festive
+
 DATA_DIR = Path(__file__).resolve().parent
 SCHEMA = DATA_DIR.parent / "sql" / "schema.sql"
 START = date(2025, 1, 1)
@@ -76,7 +78,7 @@ def populate(db: sqlite3.Connection, rng: Random) -> list[tuple]:
     for offset in range((END - START).days):
         day = START + timedelta(days=offset)
         day_text = day.isoformat()
-        festive = date(2025, 10, 10) <= day <= date(2025, 10, 24)
+        festive = is_festive(day)
         demand = WEEKDAY_FACTORS[day.weekday()] * (1.95 if festive else 1.0)
         orders, items, fees, ads, sessions = [], [], [], [], []
         shipped = Counter()
