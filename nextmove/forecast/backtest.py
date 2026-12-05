@@ -32,8 +32,8 @@ def rolling_origins(last_date: pd.Timestamp) -> pd.DatetimeIndex:
     return pd.date_range(end=last_date - pd.Timedelta(days=HORIZON - 1), periods=FOLDS, freq="7D")
 
 
-def run_backtest(db: sqlite3.Connection) -> pd.DataFrame:
-    """Return one row per channel, model, origin and forecast target date."""
+def revenue_history(db: sqlite3.Connection) -> pd.DataFrame:
+    """Return a continuous date index of daily revenue by channel."""
     daily = daily_net_revenue(db).loc[lambda rows: rows["channel"].isin(CHANNELS)]
     wide = daily.pivot(index="date", columns="channel", values="net_revenue")
     missing = set(CHANNELS) - set(wide.columns)
@@ -41,7 +41,12 @@ def run_backtest(db: sqlite3.Connection) -> pd.DataFrame:
         raise ValueError(f"Missing revenue data for channels: {', '.join(sorted(missing))}")
 
     # Dates without orders are treated as zero within the dataset's observed bounds.
-    wide = wide.asfreq("D").fillna(0.0)
+    return wide.asfreq("D").fillna(0.0)
+
+
+def run_backtest(db: sqlite3.Connection) -> pd.DataFrame:
+    """Return one row per channel, model, origin and forecast target date."""
+    wide = revenue_history(db)
     origins = rolling_origins(wide.index[-1])
     if (origins[0] - wide.index[0]).days < 28 + HORIZON:
         raise ValueError("Insufficient history for eight complete backtest folds.")
@@ -64,6 +69,30 @@ def run_backtest(db: sqlite3.Connection) -> pd.DataFrame:
                     "prediction": predicted.to_numpy(),
                 }))
     return pd.concat(predictions, ignore_index=True)
+
+
+def write_dashboard_forecasts(
+    history: pd.DataFrame, backtest: pd.DataFrame, output: Path
+) -> None:
+    """Publish a forward forecast and the latest historical comparison."""
+    origin = history.index[-1] + pd.Timedelta(days=1)
+    future = []
+    for channel in CHANNELS:
+        for name, model in MODELS.items():
+            prediction = model(history[channel], origin, HORIZON)
+            future.append(pd.DataFrame({
+                "origin": origin,
+                "date": prediction.index,
+                "channel": channel,
+                "model": name,
+                "actual": float("nan"),
+                "prediction": prediction.to_numpy(),
+                "window": "forward",
+            }))
+    latest = backtest.loc[backtest["origin"] == backtest["origin"].max()]
+    pd.concat([*future, latest.assign(window="holdout")], ignore_index=True).to_csv(
+        output, index=False, float_format="%.6f", date_format="%Y-%m-%d"
+    )
 
 
 def summarise(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -216,6 +245,21 @@ leave later folds untouched for final scoring.
 
 Regenerate with `python -m nextmove.forecast.backtest` after rebuilding
 the database with `python -m data.generate --seed 42`.
+
+## Anomaly detection benchmark
+
+On the seed-42 dataset, the offline detector raised 27 alerts and matched four
+of the five injected labels exactly by date, channel and metric. Precision
+against those labels was 14.81%, and recall was 80%. The Amazon session drop
+on 19 November was missed. The 23 unmatched alerts fall around the start of
+the festive promotion, which the synthetic truth labels do not annotate.
+
+The detector estimates weekday seasonality from the previous four matching
+weekdays and flags absolute residual z-scores of at least four. It uses up to
+56 earlier residuals and needs at least 14 with non-zero spread. The festive
+promotion is absent from the detector's inputs. These scores measure agreement
+with the injected labels and can understate the value of alerts about genuine
+shifts in the simulated series. Regenerate with `python -m nextmove.anomalies`.
 """
     report_path.write_text(report, encoding="utf-8")
 
@@ -225,10 +269,12 @@ def main() -> None:
     parser.add_argument("--db", type=Path, default=ROOT / "data" / "nextmove.db")
     parser.add_argument("--csv", type=Path, default=ROOT / "data" / "backtest_results.csv")
     parser.add_argument("--report", type=Path, default=ROOT / "docs" / "results.md")
+    parser.add_argument("--predictions", type=Path, default=ROOT / "data" / "forecasts.csv")
     args = parser.parse_args()
     database = args.db.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(database, uri=True)) as db:
         predictions = run_backtest(db)
+        write_dashboard_forecasts(revenue_history(db), predictions, args.predictions)
     write_results(predictions, args.csv, args.report)
 
 

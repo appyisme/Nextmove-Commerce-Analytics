@@ -1,7 +1,3 @@
 pandas
 numpy
-pytest
-ruff
-prophet
-xgboost
-scikit-learn
+streamlit

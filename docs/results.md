@@ -124,3 +124,18 @@ leave later folds untouched for final scoring.
 
 Regenerate with `python -m nextmove.forecast.backtest` after rebuilding
 the database with `python -m data.generate --seed 42`.
+
+## Anomaly detection benchmark
+
+On the seed-42 dataset, the offline detector raised 27 alerts and matched four
+of the five injected labels exactly by date, channel and metric. Precision
+against those labels was 14.81%, and recall was 80%. The Amazon session drop
+on 19 November was missed. The 23 unmatched alerts fall around the start of
+the festive promotion, which the synthetic truth labels do not annotate.
+
+The detector estimates weekday seasonality from the previous four matching
+weekdays and flags absolute residual z-scores of at least four. It uses up to
+56 earlier residuals and needs at least 14 with non-zero spread. The festive
+promotion is absent from the detector's inputs. These scores measure agreement
+with the injected labels and can understate the value of alerts about genuine
+shifts in the simulated series. Regenerate with `python -m nextmove.anomalies`.

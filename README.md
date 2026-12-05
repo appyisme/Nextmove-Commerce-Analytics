@@ -39,10 +39,11 @@ with closing(connect("data/nextmove.db")) as db:
 
 ## Backtest daily net revenue forecasts
 
-Install the dependencies, rebuild the synthetic database for the daily revenue view, and
+Install the development dependencies, rebuild the synthetic database for the daily revenue view, and
 run the rolling backtest from the repository root.
 
 ```powershell
+python -m pip install -r requirements-dev.txt
 python -m data.generate --seed 42
 python -m nextmove.forecast.backtest
 ```
@@ -50,3 +51,42 @@ python -m nextmove.forecast.backtest
 The backtest evaluates both weekday baselines, Prophet and XGBoost across the last eight
 weekly origins. See [the backtest report](docs/results.md) for the methodology and error
 tables. The same metrics are available in [CSV format](data/backtest_results.csv).
+
+## Run the dashboard
+
+From the repository root, install the runtime dependencies and start Streamlit.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m streamlit run app/main.py
+```
+
+Open the local URL printed by Streamlit. If the SQLite database is missing, the app
+builds the default seed-42 dataset on first startup. Overview and Channel profit
+use the selected inclusive date range and channels. The Forecast and Alerts pages
+load precomputed CSVs shipped in `data/`. If you change the synthetic data, install
+`requirements-dev.txt` before refreshing those files offline.
+
+```powershell
+python -m nextmove.forecast.backtest
+python -m nextmove.anomalies
+```
+
+The Budget planner starts from median historical weekly spend per channel. It fits
+weekly net revenue against `log(1 + spend / scale)`, where scale is the median
+positive weekly spend and the fitted slope is constrained to be non-negative.
+A transfer keeps total ad spend constant. Projected contribution changes apply
+each channel's historical combined COGS and order-fee share to the revenue change,
+then subtract the change in ad spend. The curve describes association in the
+synthetic data. The planner flags projected budgets outside the fitted spend range.
+
+## Run tests and lint
+
+The development requirements include the dashboard runtime, forecasting libraries,
+pytest and Ruff.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python -m ruff check .
+```

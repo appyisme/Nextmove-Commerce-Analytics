@@ -6,12 +6,26 @@ import pandas as pd
 import pytest
 
 from nextmove.kpis import (
+    channel_profit,
     inventory_days_of_cover,
+    profit_totals,
     return_and_rto_rates,
     sku_contribution_margin,
     weekly_channel_kpis,
     weekly_roas,
 )
+
+
+def test_channel_profit_uses_exact_dates_and_blended_roas(db):
+    profit = channel_profit(db, "2025-01-29", "2025-01-29").set_index("channel")
+    assert profit.loc["website", ["net_revenue", "cogs", "fees", "rto_rate"]].tolist() == [
+        250, 100, 47, 0.25,
+    ]
+    assert pd.isna(profit.loc["website", "roas"])
+    assert profit.loc["amazon", "contribution_margin"] == -40
+    assert profit_totals(profit) == {
+        "net_revenue": 250, "ad_spend": 40, "contribution_margin": 63, "roas": 6.25,
+    }
 
 SCHEMA = Path(__file__).resolve().parents[1] / "sql" / "schema.sql"
 
