@@ -3,10 +3,12 @@
 import argparse
 import sqlite3
 from contextlib import closing
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
 
+from nextmove.commerce_calendar import load_promo_calendar
 from nextmove.forecast.models import (
     prophet_forecast,
     same_weekday_four_week_average,
@@ -44,8 +46,9 @@ def revenue_history(db: sqlite3.Connection) -> pd.DataFrame:
     return wide.asfreq("D").fillna(0.0)
 
 
-def run_backtest(db: sqlite3.Connection) -> pd.DataFrame:
+def run_backtest(db: sqlite3.Connection, models=None) -> pd.DataFrame:
     """Return one row per channel, model, origin and forecast target date."""
+    models = MODELS if models is None else models
     wide = revenue_history(db)
     origins = rolling_origins(wide.index[-1])
     if (origins[0] - wide.index[0]).days < 28 + HORIZON:
@@ -58,7 +61,7 @@ def run_backtest(db: sqlite3.Connection) -> pd.DataFrame:
             series = wide[channel]
             history = series.loc[series.index < origin]
             actual = series.reindex(dates).to_numpy()
-            for model, forecast in MODELS.items():
+            for model, forecast in models.items():
                 predicted = forecast(history, origin, HORIZON).reindex(dates)
                 predictions.append(pd.DataFrame({
                     "origin": origin,
@@ -72,13 +75,14 @@ def run_backtest(db: sqlite3.Connection) -> pd.DataFrame:
 
 
 def write_dashboard_forecasts(
-    history: pd.DataFrame, backtest: pd.DataFrame, output: Path
+    history: pd.DataFrame, backtest: pd.DataFrame, output: Path, models=None,
 ) -> None:
     """Publish a forward forecast and the latest historical comparison."""
+    models = MODELS if models is None else models
     origin = history.index[-1] + pd.Timedelta(days=1)
     future = []
     for channel in CHANNELS:
-        for name, model in MODELS.items():
+        for name, model in models.items():
             prediction = model(history[channel], origin, HORIZON)
             future.append(pd.DataFrame({
                 "origin": origin,
@@ -120,10 +124,12 @@ def summarise(predictions: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def write_results(predictions: pd.DataFrame, csv_path: Path, report_path: Path) -> None:
+def write_results(predictions: pd.DataFrame, csv_path: Path, report_path: Path | None) -> None:
     """Write the same channel-level and overall metrics to both reports."""
     summary = summarise(predictions)
     summary.to_csv(csv_path, index=False, float_format="%.6f")
+    if report_path is None:
+        return
 
     def table(rows):
         lines = [
@@ -246,36 +252,35 @@ leave later folds untouched for final scoring.
 Regenerate with `python -m nextmove.forecast.backtest` after rebuilding
 the database with `python -m data.generate --seed 42`.
 
-## Anomaly detection benchmark
-
-On the seed-42 dataset, the offline detector raised 27 alerts and matched four
-of the five injected labels exactly by date, channel and metric. Precision
-against those labels was 14.81%, and recall was 80%. The Amazon session drop
-on 19 November was missed. The 23 unmatched alerts fall around the start of
-the festive promotion, which the synthetic truth labels do not annotate.
-
-The detector estimates weekday seasonality from the previous four matching
-weekdays and flags absolute residual z-scores of at least four. It uses up to
-56 earlier residuals and needs at least 14 with non-zero spread. The festive
-promotion is absent from the detector's inputs. These scores measure agreement
-with the injected labels and can understate the value of alerts about genuine
-shifts in the simulated series. Regenerate with `python -m nextmove.anomalies`.
 """
+    if report_path.exists():
+        heading = "## Anomaly detection benchmark"
+        _, separator, benchmark = report_path.read_text(encoding="utf-8").partition(heading)
+        if separator:
+            report += "\n" + separator + benchmark
     report_path.write_text(report, encoding="utf-8")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=ROOT / "data" / "nextmove.db")
+    parser.add_argument("--promo-calendar", type=Path,
+                        help="Known promotion dates, defaulting to promo_calendar.csv beside the DB.")
     parser.add_argument("--csv", type=Path, default=ROOT / "data" / "backtest_results.csv")
     parser.add_argument("--report", type=Path, default=ROOT / "docs" / "results.md")
+    parser.add_argument("--no-report", action="store_true", help="Publish the CSVs only.")
     parser.add_argument("--predictions", type=Path, default=ROOT / "data" / "forecasts.csv")
     args = parser.parse_args()
     database = args.db.resolve().as_uri() + "?mode=ro"
+    calendar = load_promo_calendar(args.promo_calendar or args.db.with_name("promo_calendar.csv"))
+    models = MODELS | {
+        "prophet": partial(prophet_forecast, calendar=calendar),
+        "xgboost": partial(xgboost_forecast, calendar=calendar),
+    }
     with closing(sqlite3.connect(database, uri=True)) as db:
-        predictions = run_backtest(db)
-        write_dashboard_forecasts(revenue_history(db), predictions, args.predictions)
-    write_results(predictions, args.csv, args.report)
+        predictions = run_backtest(db, models)
+        write_dashboard_forecasts(revenue_history(db), predictions, args.predictions, models)
+    write_results(predictions, args.csv, None if args.no_report else args.report)
 
 
 if __name__ == "__main__":

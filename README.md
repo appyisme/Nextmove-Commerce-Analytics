@@ -90,3 +90,28 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 python -m ruff check .
 ```
+
+## Generate recommendations
+
+Rebuild the synthetic database if it predates the recommendation views. Then generate
+the CSV that powers the Next moves page.
+
+```powershell
+python -m data.generate --seed 42
+python -m nextmove.anomalies --version v2
+python -m nextmove.recommendations
+```
+
+See [Recommendation rules](docs/recommendations.md) for evidence, thresholds and limitations.
+
+## Anomaly detector versions
+
+`python -m nextmove.anomalies` runs v2. Use `--version v1` to reproduce the
+archived baseline. V2 reads the dataset's `promo_calendar.csv` with inclusive
+`start_date`, `end_date` and `expected_multiplier` columns. To reproduce the
+side-by-side development evaluation, run
+`python -m nextmove.anomalies.evaluate development`. The dashboard CSVs use v2 at
+the unchanged cutoff of 4. The historical v1 tables and the original seed-202
+holdout remain in [the results report](docs/results.md). Run
+`python -m nextmove.anomalies.evaluate sensitivity` for the separate four-seed
+development sweep.

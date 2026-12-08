@@ -6,9 +6,9 @@ NextMove Commerce generates a fully synthetic Indian e-commerce dataset for 1 Ja
 
 Channel names describe the simulated sales and advertising destinations. The catalogue, customers, transactions and activity are generated locally. Order volumes, fee schedules and behavioural probabilities are modelling inputs and have no empirical calibration against sellers, customers or platform benchmarks.
 
-Run `python -m data.generate --seed 42` from the repository root. The standard-library generator uses one seeded Python pseudorandom stream for all draws. Seed 42 is the default. With the same implementation and runtime, the same seed reproduces the outputs. A different seed changes the sampled values while retaining the date range, channel configuration and anomaly definitions. Because all draws share one stream, changes to the generator or the number of draws can also change values later in the dataset.
+Run `python -m data.generate --seed 42` from the repository root. The generator uses separate deterministic pseudorandom streams for commerce data and pincodes. Seed 42 is the reference run, and seed 73 is held out for validation. The same seed and implementation reproduce the outputs. The held-out run retains the date range and labelled anomaly definitions, while changing the random draws and planted business scenarios.
 
-The generator creates a fresh SQLite database from [the schema](../sql/schema.sql), enables foreign-key enforcement during loading, and stages both outputs before replacing the existing files. The outputs are `data/nextmove.db` and `data/anomalies_truth.csv`. The SQLite file is ignored by Git.
+The generator creates a fresh SQLite database from [the schema](../sql/schema.sql), enables foreign-key enforcement during loading, and stages all three outputs before replacing the existing files. The outputs are `data/nextmove.db`, `data/anomalies_truth.csv` and `data/scenarios_truth.csv`. The SQLite file is ignored by Git.
 
 ## Tables and coverage
 
@@ -48,8 +48,8 @@ Daily demand starts with a weekday multiplier shared by all channels.
 
 - From 10 through 24 October inclusive, demand is multiplied by an additional 1.95. This fixed 15-day festive window also determines discounts and scales ad budgets. Weekly seasonality and the festive window are the only recurring calendar effects. The generator applies no long-term trend or channel-specific holiday calendar.
 - The baseline daily order count is typical orders multiplied by the day's demand factor and a uniform random factor from 0.84 to 1.16, then rounded to a whole order. The generator applies any labelled order anomaly after this calculation. Traffic, advertising and stock do not drive the generated order count.
-- Order IDs are sequential across the entire dataset, formatted as `ORD-` plus seven digits. Each order independently draws a customer ID from `SYN-00001` through `SYN-24000`, allowing repeat IDs across channels and dates. Repeat IDs arise from random sampling, with no customer segments, preferences or retention model. All pincodes are SQL `NULL`.
-- Cash on delivery (COD) is sampled per order using the channel probabilities above. Remaining orders are prepaid. Each order receives one final status at generation time. Outcome probabilities depend on payment mode alone and are constant over the year.
+- Order IDs are sequential across the entire dataset, formatted as `ORD-` plus seven digits. Each order independently draws a customer ID from `SYN-00001` through `SYN-24000`, allowing repeat IDs across channels and dates. Repeat IDs arise from random sampling. Every order independently receives a six-digit synthetic pincode from one of eight equally likely prefixes, 910 through 917. They represent simulated clusters with no mapping to customer addresses.
+- Cash on delivery (COD) is sampled per order using the channel probabilities above. Remaining orders are prepaid. Each order receives one final status at generation time. The table shows baseline probabilities. In the planted high-RTO clusters, the increase in COD RTO comes entirely from a lower delivery probability.
 
 | Final status | COD | Prepaid |
 | --- | ---: | ---: |
@@ -93,7 +93,46 @@ Inventory is one shared pool per SKU across all three channels. Starting stock i
 
 Snapshots record end-of-day stock every seven days, starting Wednesday 1 January and ending Wednesday 31 December. The first snapshot follows the first day's stock movements. The model does not capture warehouse splits, in-transit stock, procurement lead times, replenishment costs or lost sales due to unavailable stock. Snapshot dates follow a seven-day cadence anchored to the start of the dataset. KPI weeks follow the separate SQL calendar convention below.
 
+## Planted business scenarios
+
+The generator intentionally adds one high-ROAS loss scenario and two high-COD-RTO
+clusters per benchmark seed. The loss scenario adds a fee to `other_fee` for every
+delivered order on the affected channel from the start date through 31 December 2025.
+Ad spend and selling prices receive no scenario adjustment. This makes the signal
+visible in contribution without directly lowering ROAS.
+
+| Seed | Loss channel | Surcharge start | Extra fee per delivered order | Planted COD RTO probabilities |
+| ---: | --- | --- | ---: | --- |
+| 42 | Flipkart | 24 November | ₹950 | 911 at 53%, 916 at 60% |
+| 73 | Amazon | 1 December | ₹1,050 | 912 at 47%, 917 at 57% |
+| 101 | Website | 17 November | ₹1,120 | 910 at 43%, 914 at 49%, 915 at 34% |
+
+The high-risk probabilities apply throughout the year and only to COD orders.
+Other clusters use the 17% baseline and prepaid remains 2.5% in every cluster.
+`data/scenarios_truth.csv` identifies each intervention, its effective dates,
+baseline and planted parameter. Probabilities are inputs and realised rates vary
+with the sample. Scenario truth is used for validation.
+
 ## Labelled anomalies
+
+The separate seed-101 transfer run uses the promotion dates 16–27 June. Its
+five intervention multipliers are 2.45× website sessions on 6 February, 0.58×
+Flipkart orders on 12 May, 2.10× Amazon ad spend on 14 July, 1.55× website
+orders on 6 October and 0.50× Amazon sessions on 4 December. Generation, the
+detector and forecasting use `data/seed101/promo_calendar.csv` for the known
+dates. The truth files are used to score the resulting outputs.
+
+To reproduce the seed-101 run without replacing the dashboard's seed-42 artefacts,
+run the following commands from the repository root.
+
+```powershell
+$dataset = "data/seed101"
+$calendar = "$dataset/promo_calendar.csv"
+python -m data.generate --seed 101 --output-dir $dataset --promo-calendar $calendar
+python -m nextmove.anomalies --db "$dataset/nextmove.db" --promo-calendar $calendar --output "$dataset/detected_anomalies.csv"
+python -m nextmove.forecast.backtest --db "$dataset/nextmove.db" --promo-calendar $calendar --csv "$dataset/backtest_results.csv" --predictions "$dataset/forecasts.csv" --no-report
+python -m nextmove.recommendations --db "$dataset/nextmove.db" --alerts "$dataset/detected_anomalies.csv" --output "$dataset/recommendations.csv"
+```
 
 Each anomaly is a fixed one-day intervention keyed by date, sales channel and metric. The baseline is the rounded value calculated immediately before the intervention for that run. The observed value is the baseline multiplied by the configured factor, rounded to a whole count for orders and sessions or to two decimals for spend.
 

@@ -84,7 +84,7 @@ def test_cod_has_higher_rto_and_orders_show_seasonality(dataset):
     rates = dict(db.execute("""
         SELECT payment_mode, AVG(status = 'RTO') FROM orders GROUP BY payment_mode
     """))
-    assert 0.14 <= rates["COD"] <= 0.20
+    assert 0.24 <= rates["COD"] <= 0.30
     assert 0.01 <= rates["PREPAID"] <= 0.04
     daily = db.execute("""
         SELECT order_date, COUNT(*) FROM orders GROUP BY order_date
@@ -103,3 +103,27 @@ def test_cod_has_higher_rto_and_orders_show_seasonality(dataset):
         FROM daily
     """).fetchone()
     assert weekend > 1.15 * weekday
+
+
+def test_planted_scenarios_are_present_and_other_channels_stay_profitable(dataset):
+    db, labels = dataset
+    from nextmove.anomalies import detect_alerts
+    from nextmove.kpis import daily_alert_metrics
+    from nextmove.recommendations import recommend
+
+    assert db.execute("""
+        SELECT COUNT(*) FROM orders
+        WHERE pincode IS NULL OR length(pincode) != 6 OR pincode GLOB '*[^0-9]*'
+    """).fetchone() == (0,)
+    with labels.with_name("scenarios_truth.csv").open(encoding="utf-8", newline="") as file:
+        expected = {(row["type"], row["entity"]) for row in csv.DictReader(file)}
+    assert expected == {
+        ("loss_making_spend", "flipkart"), ("cod_tightening", "911"), ("cod_tightening", "916"),
+    }
+    recommendations = recommend(db, detect_alerts(daily_alert_metrics(db)))
+    actual = {
+        (row.type, row.entity)
+        for row in recommendations.itertuples(index=False)
+        if row.type in {"loss_making_spend", "cod_tightening"}
+    }
+    assert actual == expected

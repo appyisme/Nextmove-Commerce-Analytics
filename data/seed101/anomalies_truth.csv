@@ -1,0 +1,6 @@
+date,channel,metric,label,baseline,observed
+2025-02-06,website,sessions,traffic_spike,2230,5464
+2025-05-12,flipkart,orders,order_drop,32,19
+2025-07-14,amazon,ad_spend,spend_spike,2521.68,5295.53
+2025-10-06,website,orders,order_spike,62,96
+2025-12-04,amazon,sessions,traffic_drop,668,334

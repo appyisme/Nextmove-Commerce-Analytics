@@ -224,3 +224,5 @@ __marimo__/
 
 # Generated synthetic database
 /data/nextmove.db
+/data/seed101/nextmove.db
+/data/seed202/nextmove.db
