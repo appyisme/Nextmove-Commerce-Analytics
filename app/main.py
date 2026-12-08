@@ -1,5 +1,6 @@
 """Streamlit dashboard for the synthetic NextMove Commerce dataset."""
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -51,16 +52,16 @@ def curves_for(path: Path, modified: int):
 
 
 @st.cache_data
-def read_csv(path: Path, modified: int, dates: tuple[str, ...]) -> pd.DataFrame:
-    return pd.read_csv(path, parse_dates=list(dates))
+def read_csv(path: Path, modified: int, dates: tuple[str, ...], dtype=None) -> pd.DataFrame:
+    return pd.read_csv(path, parse_dates=list(dates), dtype=dtype)
 
 
-def artifact(filename: str, command: str, dates: tuple[str, ...] = ()) -> pd.DataFrame:
+def artifact(filename: str, command: str, dates: tuple[str, ...] = (), dtype=None) -> pd.DataFrame:
     path = DATA / filename
     if not path.is_file():
         st.error(f"{filename} is missing. From the repository root, run `{command}`.")
         st.stop()
-    return read_csv(path, path.stat().st_mtime_ns, dates)
+    return read_csv(path, path.stat().st_mtime_ns, dates, dtype)
 
 
 def money(value: float) -> str:
@@ -155,14 +156,17 @@ def alerts_page() -> None:
     st.header("Alerts")
     truth = artifact("anomalies_truth.csv", "python -m data.generate", ("date",))
     detected = artifact("detected_anomalies.csv", "python -m nextmove.anomalies", ("date",))
-    comparison = alert_comparison(detected, truth)
+    versions = detected.get("detector_version", pd.Series(dtype=str)).dropna().unique()
+    version_label = ", ".join(sorted(versions)) if len(versions) else "Unavailable in this CSV"
+    st.caption(f"Detector version · {version_label}")
+    comparison = alert_comparison(detected.drop(columns=["detector_version"], errors="ignore"), truth)
     matches = comparison["match"].eq("both").sum()
     columns = st.columns(3, border=True)
     columns[0].metric("Detected alerts", len(detected))
     columns[1].metric("Labelled anomalies", len(truth))
     columns[2].metric("Exact matches", int(matches))
-    st.caption("Alerts match labels on date, channel and metric. Unlabelled alerts can include "
-               "festive shifts and changes in the days that follow them.")
+    st.caption("Alerts match labels on date, channel and metric. V2 adjusts the expected volume "
+               "for scheduled promotions before scoring deviations.")
     comparison["match"] = comparison["match"].map({
         "both": "Detected and labelled", "left_only": "Labelled only", "right_only": "Detected only"
     })
@@ -213,12 +217,52 @@ def planner_page(path: Path) -> None:
     st.info(scenario.attrs["model_limits"])
 
 
+def next_moves_page() -> None:
+    st.header("Next moves")
+    st.caption("These are estimates from historical, synthetic data.")
+    records = artifact("recommendations.csv", "python -m nextmove.recommendations",
+                       dtype={"entity": str})
+    if records.empty:
+        st.info("No recommendations met the evidence requirements.")
+        return
+    left, right = st.columns(2)
+    types = left.multiselect("Recommendation types", sorted(records.type.unique()))
+    entities = right.multiselect("Entities", sorted(records.entity.astype(str).unique()))
+    rows = records.sort_values("priority_rank")
+    if types:
+        rows = rows.loc[rows.type.isin(types)]
+    if entities:
+        rows = rows.loc[rows.entity.astype(str).isin(entities)]
+    if rows.empty:
+        st.info("No recommendations match these filters.")
+        return
+    st.dataframe(rows[[
+        "priority_rank", "type", "entity", "action", "impact_base", "confidence",
+    ]], hide_index=True, column_config={
+        "priority_rank": "Rank",
+        "impact_base": st.column_config.NumberColumn("Four-week base impact", format=INR),
+    })
+    for row in rows.itertuples(index=False):
+        with st.expander(f"{row.priority_rank}. {row.action}"):
+            st.dataframe(pd.DataFrame(json.loads(row.evidence)), hide_index=True)
+            if row.type == "anomaly_follow_up":
+                st.caption("Alert keys (channel, metric, date)")
+                st.write(", ".join(json.loads(row.alert_keys)))
+            if pd.notna(row.impact_base):
+                st.write("Four-week low / base / high",
+                         " / ".join(map(money, (row.impact_low, row.impact_base, row.impact_high))))
+            st.write("**Method**", row.impact_method)
+            st.write("**Assumptions**", row.assumptions)
+            st.write("**Confidence**", row.confidence, row.confidence_reason)
+            st.write("**Caveats**", row.caveats)
+
+
 def main() -> None:
     st.set_page_config(page_title="NextMove Commerce", page_icon="📊", layout="wide")
     path = prepare_database(DATA)
     st.sidebar.title("NextMove Commerce")
     page = st.sidebar.radio(
-        "Pages", ["Overview", "Channel profit", "Forecast", "Alerts", "Budget planner"]
+        "Pages", ["Overview", "Channel profit", "Forecast", "Alerts", "Budget planner", "Next moves"]
     )
     st.sidebar.subheader("About this data")
     st.sidebar.caption("All data is synthetic. The dashboard illustrates an Indian e-commerce "
@@ -229,6 +273,8 @@ def main() -> None:
         alerts_page()
     elif page == "Budget planner":
         planner_page(path)
+    elif page == "Next moves":
+        next_moves_page()
     else:
         modified = path.stat().st_mtime_ns
         daily = history(path, modified)

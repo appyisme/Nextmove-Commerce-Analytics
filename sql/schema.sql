@@ -151,29 +151,74 @@ FROM orders
 GROUP BY channel, payment_mode;
 
 -- Allocate each order's fees by item value, using units for zero-value orders.
-CREATE VIEW v_sku_contribution_margin AS
+CREATE VIEW v_sku_order_contribution AS
 WITH basket_lines AS (
     SELECT *,
         SUM(gross_revenue) OVER (PARTITION BY order_id) AS basket_value,
         SUM(quantity) OVER (PARTITION BY order_id) AS basket_units
     FROM v_order_item_financials
-), sku_totals AS (
-    SELECT
-        b.sku,
-        SUM(CASE WHEN o.status = 'DELIVERED' THEN b.gross_revenue ELSE 0 END) AS net_revenue,
-        SUM(CASE WHEN o.status = 'DELIVERED' THEN b.cogs ELSE 0 END) AS cogs,
-        SUM(COALESCE(f.fees, 0) * CASE
-            WHEN b.basket_value = 0 THEN 1.0 * b.quantity / b.basket_units
-            ELSE 1.0 * b.gross_revenue / b.basket_value
-        END) AS allocated_fees
-    FROM basket_lines b
-    JOIN orders o ON o.order_id = b.order_id
-    LEFT JOIN v_order_fee_totals f ON f.order_id = b.order_id
-    GROUP BY b.sku
+)
+SELECT
+    b.sku,
+    o.order_date,
+    o.status = 'DELIVERED' AS delivered,
+    CASE WHEN o.status = 'DELIVERED' THEN b.gross_revenue ELSE 0 END AS net_revenue,
+    CASE WHEN o.status = 'DELIVERED' THEN b.cogs ELSE 0 END AS cogs,
+    COALESCE(f.fees, 0) * CASE
+        WHEN b.basket_value = 0 THEN 1.0 * b.quantity / b.basket_units
+        ELSE 1.0 * b.gross_revenue / b.basket_value
+    END AS allocated_fees
+FROM basket_lines b
+JOIN orders o ON o.order_id = b.order_id
+LEFT JOIN v_order_fee_totals f ON f.order_id = b.order_id;
+
+CREATE VIEW v_sku_contribution_margin AS
+WITH sku_totals AS (
+    SELECT sku, SUM(net_revenue) AS net_revenue, SUM(cogs) AS cogs,
+        SUM(allocated_fees) AS allocated_fees
+    FROM v_sku_order_contribution GROUP BY sku
 )
 SELECT sku, net_revenue, cogs, allocated_fees,
     net_revenue - cogs - allocated_fees AS contribution_margin
 FROM sku_totals;
+
+CREATE VIEW v_weekly_sku_contribution AS
+SELECT sku, strftime('%Y-%W', order_date) AS week,
+    SUM(delivered) AS orders, SUM(net_revenue - cogs - allocated_fees) AS contribution_margin
+FROM v_sku_order_contribution
+GROUP BY sku, week;
+
+-- Allocate each channel-day's ad spend evenly across all placed orders.
+CREATE VIEW v_weekly_cod_clusters AS
+WITH orders_per_day AS (
+    SELECT order_date, channel, COUNT(*) AS orders
+    FROM orders GROUP BY order_date, channel
+), ad_per_day AS (
+    SELECT date, sales_channel AS channel, SUM(spend) AS spend
+    FROM ad_spend GROUP BY date, sales_channel
+), cod AS (
+    SELECT o.order_id, o.status, o.channel, o.order_date,
+        strftime('%Y-%W', o.order_date) AS week,
+        CASE WHEN substr(o.pincode, 1, 3) GLOB '[0-9][0-9][0-9]'
+            THEN substr(o.pincode, 1, 3) END AS cluster
+    FROM orders o WHERE o.payment_mode = 'COD'
+), overall AS (
+    SELECT week, AVG(status = 'RTO') AS overall_rto_rate FROM cod GROUP BY week
+)
+SELECT c.cluster, c.week, COUNT(*) AS orders, AVG(c.status = 'RTO') AS rto_rate,
+    overall.overall_rto_rate,
+    AVG(CASE WHEN c.status = 'RTO' THEN f.shipping_fee END) AS avg_rto_shipping,
+    AVG(CASE WHEN c.status = 'RTO' THEN a.spend / d.orders END) AS avg_rto_ad,
+    SUM(c.status = 'RTO') AS rto_orders,
+    COUNT(CASE WHEN c.status = 'RTO' AND f.order_id IS NOT NULL
+        AND a.spend IS NOT NULL THEN 1 END) AS costed_rto_orders
+FROM cod c
+JOIN overall USING (week)
+JOIN orders_per_day d USING (order_date, channel)
+LEFT JOIN ad_per_day a ON a.date = c.order_date AND a.channel = c.channel
+LEFT JOIN fees f ON f.order_id = c.order_id
+WHERE c.cluster IS NOT NULL
+GROUP BY c.cluster, c.week;
 
 -- Snapshots are end-of-day, so the trailing 28 days include the snapshot date.
 CREATE VIEW v_inventory_days_of_cover AS

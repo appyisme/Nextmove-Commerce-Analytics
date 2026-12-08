@@ -1,0 +1,17 @@
+channel,model,forecasts,mape_observations,mape_pct,wape_pct
+website,last_week,112,112,14.572250,14.685507
+website,four_week_average,112,112,11.905953,11.872750
+website,prophet,112,112,10.538451,10.524561
+website,xgboost,112,112,11.899423,11.593023
+amazon,last_week,112,112,16.670109,15.955055
+amazon,four_week_average,112,112,13.031966,12.530532
+amazon,prophet,112,112,13.150989,12.198024
+amazon,xgboost,112,112,13.649319,13.050581
+flipkart,last_week,112,112,16.299771,16.262212
+flipkart,four_week_average,112,112,13.474030,13.359519
+flipkart,prophet,112,112,12.742815,12.808410
+flipkart,xgboost,112,112,12.461910,12.481128
+overall,last_week,336,336,15.847377,15.518693
+overall,four_week_average,336,336,12.803983,12.469577
+overall,prophet,336,336,12.144085,11.673494
+overall,xgboost,336,336,12.670217,12.322275

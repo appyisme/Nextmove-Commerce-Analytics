@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from nextmove.commerce_calendar import is_festive
+from nextmove.commerce_calendar import PromoCalendar, is_festive, load_promo_calendar
 
 LAGS = (7, 14, 28)
 
@@ -35,19 +35,23 @@ def _weekday_baseline(revenue, origin, horizon, weeks):
     return pd.Series(values.to_numpy(), index=dates)
 
 
-def _festive(dates):
-    return [int(is_festive(day.date())) for day in dates]
+def _festive(dates, calendar):
+    return [int(is_festive(day.date(), calendar)) for day in dates]
 
 
-def prophet_forecast(revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14) -> pd.Series:
+def prophet_forecast(
+    revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14, *,
+    calendar: PromoCalendar | None = None,
+) -> pd.Series:
     """Fit Prophet using weekly seasonality and the configured festive calendar."""
     from prophet import Prophet
 
+    calendar = load_promo_calendar() if calendar is None else calendar
     history = revenue.loc[revenue.index < origin]
     training = pd.DataFrame({
         "ds": history.index,
         "y": history.to_numpy(),
-        "festive": _festive(history.index),
+        "festive": _festive(history.index, calendar),
     })
     model = Prophet(
         weekly_seasonality=True,
@@ -58,18 +62,19 @@ def prophet_forecast(revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14
     model.add_regressor("festive")
     model.fit(training, seed=42)
     dates = pd.date_range(origin, periods=horizon)
-    future = pd.DataFrame({"ds": dates, "festive": _festive(dates)})
+    future = pd.DataFrame({"ds": dates, "festive": _festive(dates, calendar)})
     return pd.Series(model.predict(future)["yhat"].to_numpy(), index=dates).clip(lower=0)
 
 
 def _features(
-    history: pd.Series, origins: pd.DatetimeIndex, targets: pd.DatetimeIndex
+    history: pd.Series, origins: pd.DatetimeIndex, targets: pd.DatetimeIndex,
+    calendar: PromoCalendar,
 ) -> pd.DataFrame:
     features = pd.DataFrame({
         "weekday": targets.day_of_week,
         "day_of_month": targets.day,
         "month": targets.month,
-        "festive": _festive(targets),
+        "festive": _festive(targets, calendar),
     }, index=targets)
     for lag in LAGS:
         lag_dates = targets - pd.Timedelta(days=lag)
@@ -82,19 +87,25 @@ def _features(
 
 
 def xgboost_features(
-    revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14
+    revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14, *,
+    calendar: PromoCalendar | None = None,
 ) -> pd.DataFrame:
     """Build inference features with revenue observations strictly before the origin."""
     history = revenue.loc[revenue.index < origin]
     targets = pd.date_range(origin, periods=horizon)
     origins = pd.DatetimeIndex([origin]).repeat(horizon)
-    return _features(history, origins, targets)
+    calendar = load_promo_calendar() if calendar is None else calendar
+    return _features(history, origins, targets, calendar)
 
 
-def xgboost_forecast(revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14) -> pd.Series:
+def xgboost_forecast(
+    revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14, *,
+    calendar: PromoCalendar | None = None,
+) -> pd.Series:
     """Fit on historical forecast windows and predict all leads without updating actuals."""
     from xgboost import XGBRegressor
 
+    calendar = load_promo_calendar() if calendar is None else calendar
     history = revenue.loc[revenue.index < origin]
     historical_origins = history.index[max(LAGS):len(history) - horizon + 1]
     if historical_origins.empty:
@@ -102,7 +113,7 @@ def xgboost_forecast(revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14
     origins = historical_origins.repeat(horizon)
     leads = list(range(horizon)) * len(historical_origins)
     targets = origins + pd.to_timedelta(leads, unit="D")
-    training = _features(history, origins, targets)
+    training = _features(history, origins, targets, calendar)
     model = XGBRegressor(
         objective="reg:squarederror",
         n_estimators=150,
@@ -112,5 +123,5 @@ def xgboost_forecast(revenue: pd.Series, origin: pd.Timestamp, horizon: int = 14
         n_jobs=1,
     )
     model.fit(training, history.reindex(targets).to_numpy())
-    features = xgboost_features(history, origin, horizon)
+    features = xgboost_features(history, origin, horizon, calendar=calendar)
     return pd.Series(model.predict(features), index=features.index).clip(lower=0)

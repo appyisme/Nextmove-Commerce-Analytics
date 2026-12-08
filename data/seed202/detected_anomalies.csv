@@ -1,0 +1,4 @@
+date,channel,metric,observed,expected,z_score
+2025-03-03,amazon,sessions,1698.000000,789.500000,10.234845
+2025-06-30,flipkart,orders,65.000000,34.250000,8.812614
+2025-09-16,amazon,ad_spend,6948.270000,4525.132500,6.124757

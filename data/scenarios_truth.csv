@@ -1,0 +1,4 @@
+seed,type,entity,start,end,parameter,baseline,planted
+42,loss_making_spend,flipkart,2025-11-24,2025-12-31,extra_fee_per_delivered_order_inr,0,950
+42,cod_tightening,911,2025-01-01,2025-12-31,cod_rto_probability,0.17,0.53
+42,cod_tightening,916,2025-01-01,2025-12-31,cod_rto_probability,0.17,0.6

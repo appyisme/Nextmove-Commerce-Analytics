@@ -1,0 +1,5 @@
+seed,type,entity,start,end,parameter,baseline,planted
+101,loss_making_spend,website,2025-11-17,2025-12-31,extra_fee_per_delivered_order_inr,0,1120
+101,cod_tightening,910,2025-01-01,2025-12-31,cod_rto_probability,0.17,0.43
+101,cod_tightening,914,2025-01-01,2025-12-31,cod_rto_probability,0.17,0.49
+101,cod_tightening,915,2025-01-01,2025-12-31,cod_rto_probability,0.17,0.34
