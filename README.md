@@ -61,11 +61,17 @@ python -m pip install -r requirements.txt
 python -m streamlit run app/main.py
 ```
 
-Open the local URL printed by Streamlit. If the SQLite database is missing, the app
-builds the default seed-42 dataset on first startup. Overview and Channel profit
+Open the local URL printed by Streamlit. The first page explains the data, navigation
+and known limitations. It reads the app version from the root `VERSION` file.
+If the SQLite database is missing, the app shows progress while it builds the
+default seed-42 database. Overview and Channel profit
 use the selected inclusive date range and channels. The Forecast and Alerts pages
 load precomputed CSVs shipped in `data/`. If you change the synthetic data, install
 `requirements-dev.txt` before refreshing those files offline.
+
+Channel profit and Next moves offer dated CSV downloads of the displayed rows after
+filters and formatting. Expand Methodology beneath a chart or KPI group for its
+definitions and sources.
 
 ```powershell
 python -m nextmove.forecast.backtest
@@ -115,3 +121,9 @@ the unchanged cutoff of 4. The historical v1 tables and the original seed-202
 holdout remain in [the results report](docs/results.md). Run
 `python -m nextmove.anomalies.evaluate sensitivity` for the separate four-seed
 development sweep.
+
+## Olist real data
+
+Open **Real data** in the dashboard and upload the six Olist CSVs. For the
+local import command, mappings, currency and KPI definitions, see
+[docs/connectors.md](docs/connectors.md).

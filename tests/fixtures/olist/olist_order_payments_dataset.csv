@@ -1,0 +1,7 @@
+order_id,payment_sequential,payment_type,payment_value
+d1,1,credit_card,100
+d1,2,voucher,8
+d2,1,boleto,52
+d3,1,debit_card,160
+c1,1,not_defined,0
+s1,1,credit_card,14
