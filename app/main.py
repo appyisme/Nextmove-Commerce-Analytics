@@ -31,12 +31,14 @@ from app.components import (
     section_heading,
 )
 from app.components import money as format_money
+from app.delivery_risk import delivery_risk_page
 from app.methodology import methodology
 from app.olist_page import real_data_page
 from app.theme import load_theme
 from data.generate import generate
 from nextmove.anomalies import ALERT_THRESHOLD, alert_comparison
 from nextmove.budget import budget_shift, fit_curves
+from nextmove.delivery_risk.publish import PUBLISHED_PATH
 from nextmove.kpis import channel_profit, daily_net_revenue, profit_totals, weekly_roas
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -58,6 +60,7 @@ PAGES = {
     "Budget planner": "Explore how a weekly transfer could affect revenue and contribution.",
     "Next moves": "Review ranked recommendations and the evidence behind each action.",
     "Real data": "Upload the public Olist CSVs to explore order and delivery performance.",
+    "Delivery risk": "Assess late-delivery forecasts and alert policies on Olist orders.",
 }
 
 
@@ -472,6 +475,7 @@ def guide_page() -> None:
         "- **Budget planner** · Choose two channels and a transfer share to explore weekly estimates.\n"
         "- **Next moves** · Filter recommendations, open their evidence and download the displayed rows."
         "\n- **Real data** · Upload Olist CSVs to view Brazilian marketplace KPIs in BRL."
+        "\n- **Delivery risk** · Review the Olist late-delivery model and alert trade-offs."
     )
     section_heading("Known limitations")
     st.markdown(
@@ -489,6 +493,10 @@ def main() -> None:
     product_header()
     st.sidebar.title("NextMove Commerce")
     page = st.sidebar.radio("Pages", list(PAGES))
+    if page == "Delivery risk":
+        page_header(page, PAGES[page])
+        delivery_risk_page(DATA / PUBLISHED_PATH)
+        return
     if page == "Real data":
         page_header(page, PAGES[page])
         real_data_page()
