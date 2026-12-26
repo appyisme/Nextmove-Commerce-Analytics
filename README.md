@@ -127,3 +127,7 @@ development sweep.
 Open **Real data** in the dashboard and upload the six Olist CSVs. For the
 local import command, mappings, currency and KPI definitions, see
 [docs/connectors.md](docs/connectors.md).
+
+The **Delivery risk** page reads the frozen local experiment results. See
+[docs/late-delivery.md](docs/late-delivery.md) for the run command, leakage
+controls, model card and holdout metrics.
