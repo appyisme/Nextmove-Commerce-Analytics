@@ -79,6 +79,23 @@
 [class*="st-key-kpis"] [data-testid="stVerticalBlockBorderWrapper"],
 .st-key-budget_controls [data-testid="stVerticalBlockBorderWrapper"] { background: var(--surface); }
 [data-testid="stDataFrame"] { border-radius: .25rem; }
+.dashboard-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    color: var(--ink);
+    font-size: .86rem;
+    line-height: 1.45;
+}
+.dashboard-table th, .dashboard-table td {
+    padding: .65rem .55rem;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--line);
+}
+.dashboard-table th { background: var(--surface); }
+.table-cell-label { display: none; }
 .dashboard-callout, .dashboard-empty {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -106,14 +123,40 @@
 @media (max-width: 1050px) {
     [class*="st-key-kpis"] [data-testid="stHorizontalBlock"],
     .st-key-profit_charts [data-testid="stHorizontalBlock"],
-    .st-key-dashboard_filters [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+    .st-key-dashboard_filters [data-testid="stHorizontalBlock"],
+    .st-key-forecast_filters [data-testid="stHorizontalBlock"],
+    .st-key-recommendation_filters [data-testid="stHorizontalBlock"],
+    .st-key-budget_controls [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
     [class*="st-key-kpis"] [data-testid="stColumn"] {
         flex: 1 1 calc(50% - .5rem);
         min-width: 0;
     }
     .st-key-dashboard_filters [data-testid="stColumn"],
+    .st-key-forecast_filters [data-testid="stColumn"],
+    .st-key-recommendation_filters [data-testid="stColumn"],
+    .st-key-budget_controls [data-testid="stColumn"],
     .st-key-profit_charts [data-testid="stColumn"] { flex: 1 1 14rem; min-width: 0; }
+    .dashboard-table, .dashboard-table tbody { display: block; }
+    .dashboard-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .dashboard-table tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        background: var(--surface);
+        border: 1px solid var(--line);
+        margin-bottom: .6rem;
+        border-radius: .25rem;
+    }
+    .dashboard-table td { display: block; border-bottom: 0; }
+    .table-cell-label { display: block; color: var(--muted); font-weight: 700; }
 }
 @media (max-width: 540px) {
     [class*="st-key-kpis"] [data-testid="stColumn"] { flex-basis: 100%; }
+    .dashboard-table tr { grid-template-columns: minmax(0, 1fr); }
+    .dashboard-table td { padding-block: .35rem; }
 }
