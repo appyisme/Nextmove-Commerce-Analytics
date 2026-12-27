@@ -56,6 +56,8 @@ by the sum of absolute actual revenue. It shows the total forecasting miss per
 one. Errors on zero-revenue days still add to the numerator. WAPE is undefined
 when total absolute actual revenue is zero.
 
+Illustrative development data for the worked example.
+
 | Example day | Actual | Forecast | Absolute error | Percentage error |
 | --- | ---: | ---: | ---: | ---: |
 | Quiet day | ₹100 | ₹50 | ₹50 | 50% |
@@ -70,6 +72,8 @@ therefore reflects the amount of revenue in each channel.
 
 ## Overall results
 
+Held-out forecast dates within each rolling fold of the development dataset.
+
 | Channel | Model | Forecasts | MAPE | WAPE |
 | --- | --- | ---: | ---: | ---: |
 | overall | last_week | 336 | 19.45% | 18.28% |
@@ -78,6 +82,8 @@ therefore reflects the amount of revenue in each channel.
 | overall | xgboost | 336 | 13.60% | 13.06% |
 
 ## Results by channel
+
+Held-out forecast dates within each rolling fold of the development dataset.
 
 | Channel | Model | Forecasts | MAPE | WAPE |
 | --- | --- | ---: | ---: | ---: |
@@ -127,6 +133,8 @@ the database with `python -m data.generate --seed 42`.
 
 ## Anomaly detection benchmark (v1)
 
+This section describes the legacy detector. See [Promotion-adjusted anomaly detection (v2)](#promotion-adjusted-anomaly-detection-v2) for the current detector.
+
 The legacy detector used the four previous matching weekdays and compared residuals with up to 56 earlier days (minimum 14). The revised detector excludes the known 10–24 October promotion from both historical baselines but still scores promotion days. Both use an absolute z-score threshold of 4. The change was fixed on seed 42 before scoring held-out seed 73. The rules receive no truth labels.
 
 - **Seed 42 detector:** 5/128 exact matches for precision (3.91%) and 5/5 for recall (100.00%).
@@ -149,6 +157,8 @@ Raw labelled counts refer to individual exact alert matches. Repeat alerts count
 
 ### Seed 42 incident audit
 
+Development data.
+
 | Run | Raw follow-ups | Raw labelled | Raw unlabelled | Repeat alerts | Unlabelled incidents | Merged follow-ups | Raw precision | Incident precision | Incident recall |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Legacy year-end follow-ups | 23 | 0 | 23 | 20 | 3 | 3 | 0.00% | 0.00% | 0.00% (1 eligible) |
@@ -156,6 +166,8 @@ Raw labelled counts refer to individual exact alert matches. Repeat alerts count
 | Updated full-year replay | 128 | 5 | 123 | 120 | 3 | 8 | 3.91% | 62.50% | 100.00% (5 eligible) |
 
 ### Seed 73 incident audit
+
+Development data. This seed was originally held out for the legacy audit.
 
 | Run | Raw follow-ups | Raw labelled | Raw unlabelled | Repeat alerts | Unlabelled incidents | Merged follow-ups | Raw precision | Incident precision | Incident recall |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -167,6 +179,8 @@ Example of a repeat: Amazon ad-spend, order and session increases on 10 October 
 
 ### Seed 42 label recovery
 
+Development data.
+
 | Date | Channel | Label | Full-year replay | Year-end list |
 | --- | --- | --- | --- | --- |
 | 2025-02-12 | website | traffic_spike | Yes | No |
@@ -177,12 +191,16 @@ Example of a repeat: Amazon ad-spend, order and session increases on 10 October 
 
 ### Planted scenario recovery
 
+Development data. The second seed was originally held out for this legacy comparison.
+
 | Seed | Recovered | Missed | Unexpected spend/COD recommendations |
 | --- | --- | --- | --- |
 | 42 | cod_tightening / 911, cod_tightening / 916, loss_making_spend / flipkart | None | None |
 | 73 | cod_tightening / 912, cod_tightening / 917, loss_making_spend / amazon | None | None |
 
 ### Published seed-42 recommendations
+
+Development data.
 
 | Rule | Count |
 | --- | ---: |
@@ -220,6 +238,8 @@ Generation, detection and forecasting were given [promo_calendar.csv](../data/se
 
 ### Detection and anomaly follow-ups (v1)
 
+Development data from the original held-out transfer check. Both tables use the same dataset.
+
 | Evaluation | True positives | False positives | False negatives |
 | --- | ---: | ---: | ---: |
 | Daily detection, all five labels | 2 | 109 | 3 |
@@ -250,6 +270,8 @@ Restocks and budget shifts are outside the planted truth and were not graded as 
 
 ### Forecast verification
 
+Held-out forecast dates within rolling folds of the transfer dataset, which is now development data.
+
 | Model | Overall MAPE | Overall WAPE |
 | --- | ---: | ---: |
 | last_week | 15.85% | 15.52% |
@@ -275,6 +297,8 @@ dataset. The detector configuration and the absolute z-score threshold of 4
 were fixed before its sole v2 run.
 
 ### Diagnosing v1 on seed 101
+
+Development data.
 
 These are Amazon session observations. Residual means observed sessions minus
 the v1 same-weekday expectation. For the diagnostic robust score, divide the
@@ -320,6 +344,8 @@ observations strictly before the scored day.
 
 ### Development comparison
 
+Development data.
+
 TP, FP and FN are shown in that order. A daily prediction matches an exact
 date, channel and metric. Incident evaluation replays the full year, retains
 the pre-alert sample gate and three-day merge, and allows each incident and
@@ -333,12 +359,14 @@ does not limit this historical evaluation.
 | 101 | 2 / 109 / 3 | 2 / 2 / 3 | 2 / 4 / 3 | 2 / 2 / 3 | 108 → 0 |
 
 V2 removed every promotion false positive on the development seeds. Seed 73
-had more false incidents because its additional non-promotion alerts were
+rose from five to nine incident-level false positives because its additional non-promotion alerts were
 more isolated. On seed 101, both versions missed the 6 February Website
 traffic spike, the 12 May Flipkart order drop and the 4 December Amazon
 traffic drop.
 
 ### Seed 202 final holdout
+
+Held-out data for the original fixed v2 evaluation.
 
 The [September calendar](../data/seed202/promo_calendar.csv) and the five new
 anomaly dates and magnitudes were set before scoring. The v2 detector ran

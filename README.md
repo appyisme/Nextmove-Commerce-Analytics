@@ -9,7 +9,7 @@ Run `python -m data.generate --seed 42` from the repository root. The generator 
 anomaly's date, channel, metric, label, baseline and observed value.
 
 ## Data
-All data is synthetic. Regenerate the database with:
+All non-Olist data is synthetic. Regenerate the database with:
 python -m data.generate --seed 42
 See docs/data-notes.md for the assumptions behind it.
 
@@ -58,9 +58,10 @@ From the repository root, install the runtime dependencies and start Streamlit.
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m streamlit run app/main.py
+streamlit run app/main.py
 ```
 
+From a different working directory, pass the absolute path to `app/main.py`.
 Open the local URL printed by Streamlit. The first page explains the data, navigation
 and known limitations. It reads the app version from the root `VERSION` file.
 If the SQLite database is missing, the app shows progress while it builds the
@@ -88,8 +89,9 @@ synthetic data. The planner flags projected budgets outside the fitted spend ran
 
 ## Run tests and lint
 
-The development requirements include the dashboard runtime, forecasting libraries,
-pytest and Ruff.
+The runtime requirements cover the Streamlit app. The development requirements
+also install the modelling libraries, pytest, pytest-cov and Ruff. CI runs the
+full suite on Python 3.11 with synthetic and invented fixture data.
 
 ```powershell
 python -m pip install -r requirements-dev.txt

@@ -155,8 +155,9 @@ def test_backtest_cli_writes_repeatable_predictions_and_hand_checked_report(samp
     assert [path.read_bytes() for path in files] == first
 
 
+@pytest.mark.parametrize("transfer_first", [False, True])
 def test_alert_and_recommendation_scripts_write_repeatable_csvs_and_benchmark(
-    sample, tiny_generator, monkeypatch,
+    sample, tiny_generator, monkeypatch, transfer_first,
 ):
     monkeypatch.setattr(recommendation_benchmark, "generate", tiny_generator)
     alerts = sample / ALERTS
@@ -164,10 +165,12 @@ def test_alert_and_recommendation_scripts_write_repeatable_csvs_and_benchmark(
     report = sample / "results.md"
     prefix = "# Synthetic fixture results\n"
     archive = recommendation_benchmark.TRANSFER_HEADING + "\n\nArchived transfer.\n"
-    report.write_text(
-        prefix + "\n" + recommendation_benchmark.ANOMALY_HEADING + "\n\n" + archive,
-        encoding="utf-8",
-    )
+    benchmark = recommendation_benchmark.ANOMALY_HEADING + "\n\nOld benchmark.\n"
+    updated = recommendation_benchmark.RECOMMENDATION_HEADING + "\n\nOld recommendations.\n"
+    ordered = [archive, benchmark, updated] if transfer_first else [benchmark, updated, archive]
+    later = "## Promotion-adjusted anomaly detection (v2)\n\nPreserved current results.\n"
+    report.write_text("\n".join([prefix, *ordered, later]), encoding="utf-8")
+
 
     def run_commands():
         _script(monkeypatch, "nextmove/anomalies/__main__.py",
@@ -196,7 +199,10 @@ def test_alert_and_recommendation_scripts_write_repeatable_csvs_and_benchmark(
     ])
     markdown = report.read_text(encoding="utf-8")
     assert markdown.startswith(prefix)
-    assert markdown.endswith(archive)
+    assert markdown.endswith(later)
+    assert markdown.count(archive) == 1
+    assert "Old benchmark." not in markdown and "Old recommendations." not in markdown
+    assert (markdown.index(archive) < markdown.index(recommendation_benchmark.ANOMALY_HEADING)) == transfer_first
     assert "| 42 | loss_making_spend / amazon | None | None |" in markdown
     assert "| 73 | loss_making_spend / amazon | None | None |" in markdown
     assert "### Worked examples" in markdown

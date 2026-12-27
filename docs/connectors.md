@@ -83,3 +83,10 @@ money as Brazilian reais. Synthetic databases use `INR`.
 The actual counts depend on the uploaded file versions and join coverage.
 Use the **Import summary** for the exact loaded and skipped order counts for
 your files.
+
+## Dataset attribution
+
+Source is the [Brazilian E-Commerce Public Dataset by Olist on Kaggle](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce).
+See the dataset's Kaggle page for its licence terms. NextMove never redistributes
+the real source data. The repository includes invented test fixtures and
+publishes aggregate evaluation results.
