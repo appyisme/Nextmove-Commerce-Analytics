@@ -1,6 +1,9 @@
 -- NextMove Commerce: unified schema (SQLite)
 -- Every connector (Amazon CSV, Flipkart CSV, Shopify, ...) maps into these tables.
 
+CREATE TABLE dataset_metadata (source TEXT PRIMARY KEY, currency TEXT NOT NULL);
+INSERT INTO dataset_metadata VALUES ('synthetic', 'INR');
+
 CREATE TABLE products (
     sku        TEXT PRIMARY KEY,
     name       TEXT NOT NULL,

@@ -18,9 +18,14 @@ def indian_number(value: float, decimals: int = 0) -> str:
     return f"{sign}{grouped}{dot}{fraction}"
 
 
-def money(value: float, *, compact: bool = False) -> str:
+def money(value: float, *, compact: bool = False, currency: str = "INR") -> str:
     if pd.isna(value):
         return "—"
+    if currency == "BRL":
+        amount = f"{abs(value):,.2f}".translate(str.maketrans(",.", ".,"))
+        return f"{'−' if value < 0 else ''}R$ {amount}"
+    if currency != "INR":
+        raise ValueError(f"Unsupported currency: {currency}")
     if compact:
         for unit, scale in (("crore", 10_000_000), ("lakh", 100_000)):
             if abs(value) >= scale:
@@ -84,3 +89,31 @@ def data_footer() -> None:
 
 def evidence_value(value) -> str:
     return indian_number(value, 2) if isinstance(value, Real) else str(value)
+
+
+def responsive_table(frame: pd.DataFrame, *, caption: str, download_slug: str | None = None) -> None:
+    """Render and optionally export the same labelled, formatted cells."""
+    display = frame.astype(object).where(frame.notna(), "").astype(str)
+    headers = [escape(str(column)) for column in display.columns]
+    heading = "".join(f'<th scope="col">{label}</th>' for label in headers)
+    rows = []
+    for row in display.itertuples(index=False, name=None):
+        cells = "".join(
+            f'<td><span class="table-cell-label" aria-hidden="true">{label}</span>'
+            f'<span class="table-cell-value">{escape(value)}</span></td>'
+            for label, value in zip(headers, row, strict=True)
+        )
+        rows.append(f"<tr>{cells}</tr>")
+    st.html(
+        f'<table class="dashboard-table" aria-label="{escape(caption)}">'
+        f'<thead><tr>{heading}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
+    )
+    if download_slug:
+        day = pd.Timestamp.now(tz="Asia/Kolkata").date()
+        st.download_button(
+            f"Download {caption.lower()} CSV",
+            display.to_csv(index=False).encode("utf-8-sig"),
+            file_name=f"{download_slug}-{day.isoformat()}.csv",
+            mime="text/csv",
+            on_click="ignore",
+        )

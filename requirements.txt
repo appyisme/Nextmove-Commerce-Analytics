@@ -1,4 +1,4 @@
-pandas
-numpy
-streamlit
-pytest-cov
+altair~=6.0
+numpy~=2.2
+pandas~=2.3
+streamlit~=1.51

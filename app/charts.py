@@ -62,3 +62,11 @@ def channel_bars(data: pd.DataFrame, value: str, title: str) -> None:
         tooltip=[alt.Tooltip("channel:N", title="Channel"),
                  alt.Tooltip("display_value:N", title=title)],
     ))
+
+
+def category_bars(data: pd.DataFrame, label: str, value: str, title: str, *, ordered=False) -> None:
+    _render(alt.Chart(data).mark_bar(color=CHANNEL_COLOURS[0]).encode(
+        y=alt.Y(f"{label}:N", title=None, sort="ascending" if ordered else "-x"),
+        x=alt.X(f"{value}:Q", title=title),
+        tooltip=[alt.Tooltip(f"{label}:N"), alt.Tooltip("display_value:N", title=title)],
+    ))

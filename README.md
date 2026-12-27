@@ -9,7 +9,7 @@ Run `python -m data.generate --seed 42` from the repository root. The generator 
 anomaly's date, channel, metric, label, baseline and observed value.
 
 ## Data
-All data is synthetic. Regenerate the database with:
+All non-Olist data is synthetic. Regenerate the database with:
 python -m data.generate --seed 42
 See docs/data-notes.md for the assumptions behind it.
 
@@ -58,14 +58,21 @@ From the repository root, install the runtime dependencies and start Streamlit.
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m streamlit run app/main.py
+streamlit run app/main.py
 ```
 
-Open the local URL printed by Streamlit. If the SQLite database is missing, the app
-builds the default seed-42 dataset on first startup. Overview and Channel profit
+From a different working directory, pass the absolute path to `app/main.py`.
+Open the local URL printed by Streamlit. The first page explains the data, navigation
+and known limitations. It reads the app version from the root `VERSION` file.
+If the SQLite database is missing, the app shows progress while it builds the
+default seed-42 database. Overview and Channel profit
 use the selected inclusive date range and channels. The Forecast and Alerts pages
 load precomputed CSVs shipped in `data/`. If you change the synthetic data, install
 `requirements-dev.txt` before refreshing those files offline.
+
+Channel profit and Next moves offer dated CSV downloads of the displayed rows after
+filters and formatting. Expand Methodology beneath a chart or KPI group for its
+definitions and sources.
 
 ```powershell
 python -m nextmove.forecast.backtest
@@ -82,8 +89,9 @@ synthetic data. The planner flags projected budgets outside the fitted spend ran
 
 ## Run tests and lint
 
-The development requirements include the dashboard runtime, forecasting libraries,
-pytest and Ruff.
+The runtime requirements cover the Streamlit app. The development requirements
+also install the modelling libraries, pytest, pytest-cov and Ruff. CI runs the
+full suite on Python 3.11 with synthetic and invented fixture data.
 
 ```powershell
 python -m pip install -r requirements-dev.txt
@@ -115,3 +123,13 @@ the unchanged cutoff of 4. The historical v1 tables and the original seed-202
 holdout remain in [the results report](docs/results.md). Run
 `python -m nextmove.anomalies.evaluate sensitivity` for the separate four-seed
 development sweep.
+
+## Olist real data
+
+Open **Real data** in the dashboard and upload the six Olist CSVs. For the
+local import command, mappings, currency and KPI definitions, see
+[docs/connectors.md](docs/connectors.md).
+
+The **Delivery risk** page reads the frozen local experiment results. See
+[docs/late-delivery.md](docs/late-delivery.md) for the run command, leakage
+controls, model card and holdout metrics.

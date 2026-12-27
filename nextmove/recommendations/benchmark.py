@@ -1,8 +1,10 @@
 """Evaluate anomaly incidents and scenario recovery without using truth in the rules."""
 
+import re
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -22,6 +24,11 @@ from nextmove.recommendations.config import Config
 ANOMALY_HEADING = "## Anomaly detection benchmark (v1)"
 RECOMMENDATION_HEADING = "## Recommendation engine benchmark"
 TRANSFER_HEADING = "## Seed 101 transfer check"
+LEGACY_NOTE = (
+    "This section describes the legacy detector. "
+    "See [Promotion-adjusted anomaly detection (v2)]"
+    "(#promotion-adjusted-anomaly-detection-v2) for the current detector."
+)
 
 
 def _matched(groups, truth):
@@ -145,7 +152,7 @@ def write_benchmark(records, alerts, truth, scenarios, db, path):
     reference, planted = _benchmark(db, alerts, truth, scenarios, records)
     holdout, held_out_planted = held_out_benchmark()
     lines = [
-        ANOMALY_HEADING, "",
+        ANOMALY_HEADING, "", LEGACY_NOTE, "",
         ("The legacy detector used the four previous matching weekdays and compared residuals "
          "with up to 56 earlier days (minimum 14). The revised detector excludes the known "
          "10–24 October promotion from both historical baselines but still scores promotion "
@@ -175,6 +182,7 @@ def write_benchmark(records, alerts, truth, scenarios, db, path):
     for seed, report in ((42, reference), (HOLDOUT_SEED, holdout)):
         lines.extend([
             f"### Seed {seed} incident audit", "",
+            "Development data.", "",
             ("| Run | Raw follow-ups | Raw labelled | Raw unlabelled | Repeat alerts | Unlabelled incidents | "
              "Merged follow-ups | Raw precision | Incident precision | Incident recall |"),
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -186,15 +194,15 @@ def write_benchmark(records, alerts, truth, scenarios, db, path):
          "Flipkart's festival increase is a separate incident and is unlabelled. In the legacy "
          "seed-42 year-end set all 23 follow-ups were unlabelled alert rows. The cooldown "
          "would have removed 20 repeats and left three unlabelled incidents."), "",
-        "### Seed 42 label recovery", "",
+        "### Seed 42 label recovery", "", "Development data.", "",
         "| Date | Channel | Label | Full-year replay | Year-end list |",
         "| --- | --- | --- | --- | --- |", *reference[3], "",
-        "### Planted scenario recovery", "",
+        "### Planted scenario recovery", "", "Development data.", "",
         "| Seed | Recovered | Missed | Unexpected spend/COD recommendations |",
         "| --- | --- | --- | --- |",
         f"| 42 | {' | '.join(planted)} |",
         f"| {HOLDOUT_SEED} | {' | '.join(held_out_planted)} |", "",
-        "### Published seed-42 recommendations", "",
+        "### Published seed-42 recommendations", "", "Development data.", "",
         "| Rule | Count |", "| --- | ---: |",
     ])
     counts = records.type.value_counts()
@@ -220,9 +228,23 @@ def write_benchmark(records, alerts, truth, scenarios, db, path):
         "",
     ])
     previous = path.read_text(encoding="utf-8") if path.exists() else ""
-    prefix = previous.split(ANOMALY_HEADING, maxsplit=1)[0].rstrip()
-    _, separator, transfer = previous.partition(TRANSFER_HEADING)
-    if separator:
-        lines.extend((separator + transfer).splitlines())
-        lines.append("")
-    path.write_text((prefix + "\n\n" if prefix else "") + "\n".join(lines), encoding="utf-8")
+    recommendation_start = lines.index(RECOMMENDATION_HEADING)
+    pending = {
+        ANOMALY_HEADING: "\n".join(lines[:recommendation_start]).rstrip(),
+        RECOMMENDATION_HEADING: "\n".join(lines[recommendation_start:]).rstrip(),
+    }
+    sections = []
+    headings = list(re.finditer(r"^## [^\n]+", previous, re.MULTILINE))
+    starts = [0, *(heading.start() for heading in headings), len(previous)]
+    for start, end in pairwise(starts):
+        section = previous[start:end].rstrip()
+        if not section:
+            continue
+        title = section.splitlines()[0]
+        if title in (ANOMALY_HEADING, RECOMMENDATION_HEADING):
+            if title in pending:
+                sections.append(pending.pop(title))
+        else:
+            sections.append(section)
+    sections.extend(pending.values())
+    path.write_text("\n\n".join(sections) + "\n", encoding="utf-8")

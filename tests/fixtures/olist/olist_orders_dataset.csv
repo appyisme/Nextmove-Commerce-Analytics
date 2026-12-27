@@ -1,0 +1,9 @@
+order_id,customer_id,order_status,order_purchase_timestamp,order_delivered_customer_date,order_estimated_delivery_date
+d1,c1,delivered,2025-01-01 12:00:00,2025-01-03 12:00:00,2025-01-03 00:00:00
+d2,c2,delivered,2025-01-01 12:00:00,2025-01-05 12:00:00,2025-01-04 00:00:00
+d3,c3,delivered,2025-01-02 12:00:00,,2025-01-04 00:00:00
+c1,c1,canceled,2025-01-01 12:00:00,,2025-01-04 00:00:00
+s1,c1,shipped,2025-01-02 12:00:00,,2025-01-04 00:00:00
+d4,c1,delivered,2025-01-02 12:00:00,,
+d5,c1,delivered,2025-01-02 12:00:00,,
+d6,missing,delivered,2025-01-02 12:00:00,,

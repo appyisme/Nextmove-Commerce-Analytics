@@ -1,0 +1,4 @@
+customer_id,customer_unique_id,customer_zip_code_prefix,customer_state
+c1,buyer_a,1234,SP
+c2,buyer_a,12345,SP
+c3,buyer_b,98765,RJ
